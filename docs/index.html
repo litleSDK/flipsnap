@@ -572,7 +572,7 @@
       document.getElementById("calcRoi").textContent = `${roi.toLocaleString()}% NET ROI`;
     }
 
-    function displayAppraisal(a) {
+    function displayAppraisal(a, shouldScroll = true) {
       currentAppraisal = a;
       const card = document.getElementById("resultCard");
       card.classList.add("show");
@@ -604,7 +604,7 @@
       document.getElementById("ebayLink").href = `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`;
       document.getElementById("buyCostInput").value = a.default_cost || Math.max(4, Math.round(a.suggested_max_buy_usd * 0.45));
       recalcProfit();
-      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (shouldScroll) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     function runDemo(key) {
@@ -804,8 +804,8 @@
 
     updateScansBadge();
     renderVault();
-    // Show first demo instantly so page feels alive on load
-    displayAppraisal(DEMOS.polaroid);
+    // Show first demo instantly so page feels alive on load (without scrolling past viewfinder)
+    displayAppraisal(DEMOS.polaroid, false);
   </script>
 </body>
 </html>
