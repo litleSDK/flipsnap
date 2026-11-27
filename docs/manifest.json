@@ -1,0 +1,17 @@
+{
+  "name": "FlipSnap — AI Thrift & Antique Profit Scanner",
+  "short_name": "FlipSnap",
+  "description": "Snap any thrift store item, antique, watch, or collectible to see instant eBay sold prices and flip profit.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#090d10",
+  "theme_color": "#00e58d",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

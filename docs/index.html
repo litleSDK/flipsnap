@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FlipSnap — AI Thrift &amp; Antique Profit Scanner</title>
+  <meta name="theme-color" content="#00e58d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    :root {
+      --bg: #070b0e;
+      --card: #10181f;
+      --card2: #16222b;
+      --border: #203340;
+      --emerald: #00e58d;
+      --gold: #f2c94c;
+      --coral: #ff5c6c;
+      --text: #f3f7fa;
+      --muted: #8ea5b5;
+      --mono: "Consolas", "SFMono-Regular", ui-monospace, monospace;
+      --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: var(--sans);
+      background:
+        radial-gradient(600px 360px at 50% -60px, rgba(0,229,141,0.16), transparent 72%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 16px 92px;
+      position: relative;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 20px; letter-spacing: -0.02em; }
+    .logo img { width: 34px; height: 34px; border-radius: 10px; }
+    .hdr-right { display: flex; gap: 8px; align-items: center; }
+    .pill-btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .pill-btn.pro { background: linear-gradient(135deg, var(--gold), #ff9f43); color: #12100a; border: none; }
+
+    .view { display: none; flex: 1; }
+    .view.active { display: block; }
+
+    /* Scanner Viewfinder */
+    .scanner-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 4.4;
+      background: #040709;
+      border-radius: 26px;
+      border: 2px solid var(--border);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+    }
+    .scanner-box img#previewImg, .scanner-box video#camVideo {
+      width: 100%; height: 100%; object-fit: cover; display: none;
+    }
+    .reticle {
+      position: absolute; inset: 22px; pointer-events: none;
+    }
+    .reticle span {
+      position: absolute; width: 34px; height: 34px; border-color: var(--emerald); border-style: solid;
+    }
+    .reticle .tl { top: 0; left: 0; border-width: 4px 0 0 4px; border-radius: 12px 0 0 0; }
+    .reticle .tr { top: 0; right: 0; border-width: 4px 4px 0 0; border-radius: 0 12px 0 0; }
+    .reticle .bl { bottom: 0; left: 0; border-width: 0 0 4px 4px; border-radius: 0 0 0 12px; }
+    .reticle .br { bottom: 0; right: 0; border-width: 0 4px 4px 0; border-radius: 0 0 12px 0; }
+
+    .laser {
+      display: none; position: absolute; left: 20px; right: 20px; height: 3px;
+      background: linear-gradient(90deg, transparent, var(--emerald), var(--gold), var(--emerald), transparent);
+      box-shadow: 0 0 18px var(--emerald);
+      animation: sweep 1.4s ease-in-out infinite;
+    }
+    .scanner-box.scanning .laser { display: block; }
+    @keyframes sweep { 0% { top: 24px; } 50% { top: calc(100% - 26px); } 100% { top: 24px; } }
+
+    .empty-prompt { text-align: center; padding: 24px; max-width: 300px; }
+    .empty-prompt .big-icon {
+      width: 72px; height: 72px; border-radius: 22px; margin: 0 auto 14px;
+      background: rgba(0,229,141,0.12); border: 1px solid rgba(0,229,141,0.35);
+      display: grid; place-items: center; font-size: 32px;
+    }
+    .empty-prompt h2 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+    .empty-prompt p { font-size: 13px; color: var(--muted); }
+
+    .scan-overlay-status {
+      display: none; position: absolute; bottom: 18px; left: 18px; right: 18px;
+      background: rgba(7,11,14,0.88); border: 1px solid var(--emerald);
+      border-radius: 14px; padding: 12px 14px; font-family: var(--mono); font-size: 12px;
+      color: var(--emerald); text-align: center; backdrop-filter: blur(8px);
+    }
+    .scanner-box.scanning .scan-overlay-status { display: block; }
+
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .btn {
+      border: none; border-radius: 14px; padding: 13px 16px; font-size: 14px; font-weight: 800;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform .12s; text-decoration: none;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--emerald); color: #05130c; }
+    .btn-gold { background: var(--gold); color: #12100a; }
+    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+
+    .demo-strip { margin-bottom: 18px; }
+    .sec-lbl {
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .demo-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .demo-chip {
+      flex: 0 0 auto; background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 8px 12px; color: var(--text); font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+    }
+    .demo-chip span { color: var(--emerald); font-family: var(--mono); margin-left: 5px; }
+    .demo-chip:hover { border-color: var(--emerald); }
+
+    /* Appraisal Result Card */
+    .result-card {
+      display: none; background: var(--card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 18px; margin-bottom: 16px;
+    }
+    .result-card.show { display: block; animation: pop .25s ease; }
+    @keyframes pop { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+    .verdict-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .verdict-badge {
+      font-family: var(--mono); font-weight: 900; font-size: 13px; padding: 6px 12px;
+      border-radius: 999px; letter-spacing: 0.04em;
+    }
+    .v-buy { background: rgba(0,229,141,0.18); color: var(--emerald); border: 1px solid rgba(0,229,141,0.45); }
+    .v-solid { background: rgba(242,201,76,0.18); color: var(--gold); border: 1px solid rgba(242,201,76,0.45); }
+    .v-pass { background: rgba(255,92,108,0.18); color: var(--coral); border: 1px solid rgba(255,92,108,0.45); }
+
+    .score-ring {
+      width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center;
+      font-family: var(--mono); font-weight: 900; font-size: 17px;
+      background: conic-gradient(var(--emerald) calc(var(--p, 80) * 1%), var(--card2) 0);
+      position: relative;
+    }
+    .score-ring::after {
+      content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--card);
+    }
+    .score-ring span { position: relative; z-index: 1; }
+
+    .item-title { font-size: 20px; font-weight: 900; line-height: 1.2; margin-bottom: 4px; }
+    .item-meta { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+
+    .price-banner {
+      display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 10px;
+      background: var(--card2); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; margin-bottom: 14px;
+    }
+    .pb-lbl { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .pb-val { font-size: 26px; font-weight: 900; color: var(--emerald); }
+    .pb-sub { font-size: 12px; color: var(--muted); }
+
+    .calc-box {
+      background: #0a1116; border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; margin-bottom: 14px;
+    }
+    .calc-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+    .calc-row input {
+      width: 110px; background: var(--card2); border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-family: var(--mono); font-size: 16px; font-weight: 800; padding: 8px 10px; outline: none;
+    }
+    .calc-out { flex: 1; text-align: right; }
+    .calc-profit { font-size: 22px; font-weight: 900; color: var(--gold); }
+    .calc-roi { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+    .checks-list { list-style: none; display: grid; gap: 7px; margin: 10px 0 14px; }
+    .checks-list li {
+      font-size: 13px; background: var(--card2); border-radius: 10px; padding: 9px 11px;
+      border-left: 3px solid var(--emerald);
+    }
+    .why-box { font-size: 13px; color: var(--muted); margin-bottom: 14px; line-height: 1.45; }
+
+    /* Vault */
+    .vault-hero {
+      background: linear-gradient(135deg, rgba(0,229,141,0.14), rgba(242,201,76,0.10));
+      border: 1px solid rgba(0,229,141,0.35); border-radius: 20px; padding: 18px; margin-bottom: 16px;
+    }
+    .vault-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 13px 14px; margin-bottom: 10px;
+    }
+
+    /* Bottom Tab Bar */
+    .tabbar {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: 100%; max-width: 480px;
+      background: rgba(10, 16, 20, 0.94); backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      padding: 10px 12px 14px; z-index: 20;
+    }
+    .tab {
+      background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    }
+    .tab.active { color: var(--emerald); }
+    .tab .ic { font-size: 19px; }
+
+    /* Modals */
+    .modal-bg {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+      backdrop-filter: blur(8px); z-index: 40; align-items: flex-end; justify-content: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 450px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 24px; padding: 22px; animation: pop .2s ease;
+    }
+    .plan-card {
+      border: 2px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 10px;
+      cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+      background: var(--card2);
+    }
+    .plan-card.selected { border-color: var(--emerald); background: rgba(0,229,141,0.08); }
+    .save-tag {
+      background: var(--gold); color: #12100a; font-family: var(--mono); font-size: 10px;
+      font-weight: 900; padding: 2px 7px; border-radius: 999px; margin-left: 6px;
+    }
+    input.key-in {
+      width: 100%; background: #070b0e; border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-family: var(--mono); font-size: 12px; padding: 10px 12px; margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">
+        <img src="./icon.svg" alt="FlipSnap" />
+        <div>FlipSnap</div>
+      </div>
+      <div class="hdr-right">
+        <button class="pill-btn" id="settingsBtn">⚙ API Key</button>
+        <button class="pill-btn pro" id="proBtn">★ PRO</button>
+      </div>
+    </header>
+
+    <!-- SCAN TAB -->
+    <main id="viewScan" class="view active">
+      <div class="scanner-box" id="scannerBox">
+        <video id="camVideo" autoplay playsinline muted></video>
+        <img id="previewImg" alt="Scanned item" />
+        <div class="empty-prompt" id="emptyPrompt">
+          <div class="big-icon">📸</div>
+          <h2>Snap Anything. See Instant Profit.</h2>
+          <p>Point at thrift store finds, antiques, watches, cameras, or collectibles for live eBay resale value.</p>
+        </div>
+        <div class="reticle"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
+        <div class="laser"></div>
+        <div class="scan-overlay-status" id="scanStatus">ANALYZING MAKER, ERA &amp; SOLD COMPS...</div>
+      </div>
+
+      <input id="fileInput" type="file" accept="image/*" capture="environment" style="display:none;" />
+
+      <div class="action-row" id="defaultActions">
+        <button class="btn btn-primary" id="camBtn">📷 Live Camera</button>
+        <button class="btn btn-ghost" id="uploadBtn">🖼 Upload / Snap</button>
+      </div>
+      <div class="action-row" id="camActions" style="display:none;">
+        <button class="btn btn-gold" id="shutterBtn">⚡ Capture &amp; Appraise</button>
+        <button class="btn btn-ghost" id="stopCamBtn">✕ Close Camera</button>
+      </div>
+
+      <div class="demo-strip">
+        <div class="sec-lbl">
+          <span>TRY INSTANT THRIFT FLIP DEMOS</span>
+          <span id="scansLeftBadge" style="color:var(--emerald);">3 FREE SCANS LEFT</span>
+        </div>
+        <div class="demo-chips">
+          <button class="demo-chip" onclick="runDemo('polaroid')">📷 Polaroid SX-70 <span>+$175</span></button>
+          <button class="demo-chip" onclick="runDemo('pyrex')">🥣 1957 Pyrex Bowl <span>+$98</span></button>
+          <button class="demo-chip" onclick="runDemo('seiko')">⌚ Seiko 5 Auto <span>+$115</span></button>
+          <button class="demo-chip" onclick="runDemo('lecreuset')">🍲 Le Creuset Pot <span>+$145</span></button>
+        </div>
+      </div>
+
+      <!-- RESULT CARD -->
+      <section class="result-card" id="resultCard">
+        <div class="verdict-row">
+          <div>
+            <span id="resVerdict" class="verdict-badge v-buy">🔥 INSTANT BUY</span>
+            <div id="resProvider" style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:5px;">VISION AI</div>
+          </div>
+          <div class="score-ring" id="resScoreRing" style="--p:88;"><span id="resScore">88</span></div>
+        </div>
+
+        <h3 class="item-title" id="resTitle">—</h3>
+        <div class="item-meta" id="resMeta">—</div>
+
+        <div class="price-banner">
+          <div>
+            <div class="pb-lbl">EST. RESALE RANGE</div>
+            <div class="pb-val" id="resRange">$0 – $0</div>
+            <div class="pb-sub" id="resAvg">Avg Sold: $0 • Fast demand</div>
+          </div>
+          <div style="border-left:1px solid var(--border);padding-left:12px;">
+            <div class="pb-lbl">MAX BUY TARGET</div>
+            <div style="font-size:22px;font-weight:900;color:var(--gold);" id="resMaxBuy">$0</div>
+            <div class="pb-sub">for 3x+ ROI</div>
+          </div>
+        </div>
+
+        <div class="calc-box">
+          <div class="sec-lbl" style="margin-bottom:2px;"><span>PROFIT CALCULATOR (AFTER 13.25% EBAY FEES + $10 SHIP)</span></div>
+          <div class="calc-row">
+            <span style="font-size:13px;color:var(--muted);">Thrift Price $</span>
+            <input id="buyCostInput" type="number" min="0" value="12" />
+            <div class="calc-out">
+              <div class="calc-profit" id="calcProfit">+$0</div>
+              <div class="calc-roi" id="calcRoi">0% ROI</div>
+            </div>
+          </div>
+        </div>
+
+        <p class="why-box" id="resWhy"></p>
+
+        <div class="sec-lbl">BEFORE YOU BUY — AUTHENTICITY CHECKS</div>
+        <ul class="checks-list" id="resChecks"></ul>
+
+        <div class="action-row" style="margin-bottom:8px;">
+          <a id="ebayLink" href="#" target="_blank" class="btn btn-gold">🔎 eBay Sold Comps ↗</a>
+          <button id="saveVaultBtn" class="btn btn-primary">💎 Save to Vault</button>
+        </div>
+        <button id="copyTitleBtn" class="btn btn-ghost" style="width:100%;">📋 Copy Optimized eBay Listing Title</button>
+      </section>
+    </main>
+
+    <!-- VAULT TAB -->
+    <main id="viewVault" class="view">
+      <div class="vault-hero">
+        <div style="font-family:var(--mono);font-size:11px;color:var(--emerald);margin-bottom:4px;">YOUR FIND VAULT</div>
+        <div style="font-size:34px;font-weight:900;" id="vaultTotalProfit">$0</div>
+        <div style="font-size:13px;color:var(--muted);" id="vaultSub">0 saved thrift finds • Screenshot &amp; share your flips</div>
+      </div>
+      <div id="vaultList"></div>
+    </main>
+
+    <!-- PRO TAB -->
+    <main id="viewPro" class="view">
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:22px;padding:20px;">
+        <div style="font-family:var(--mono);font-size:12px;color:var(--gold);margin-bottom:6px;">★ FLIPSNAP PRO</div>
+        <h2 style="font-size:24px;font-weight:900;margin-bottom:8px;">One Good Thrift Find Pays for 5 Years of Pro.</h2>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">Unlimited live AI appraisals, instant eBay sold-comp links, authenticity checklists, and unlimited Find Vault tracking.</p>
+        <div class="plan-card selected" onclick="selectPlan(this,'yearly')">
+          <div>
+            <div style="font-weight:800;">Annual Pro <span class="save-tag">SAVE 89%</span></div>
+            <div style="font-size:12px;color:var(--muted);">3-Day Free Trial, then $39.99/year</div>
+          </div>
+          <div style="font-weight:900;font-size:18px;color:var(--emerald);">$3.33<span style="font-size:11px;color:var(--muted);">/mo</span></div>
+        </div>
+        <div class="plan-card" onclick="selectPlan(this,'weekly')">
+          <div>
+            <div style="font-weight:800;">Weekly Pass</div>
+            <div style="font-size:12px;color:var(--muted);">Perfect for weekend estate sales</div>
+          </div>
+          <div style="font-weight:900;font-size:18px;">$6.99<span style="font-size:11px;color:var(--muted);">/wk</span></div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="unlockProDemo()">Start 3-Day Free Trial</button>
+        <p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px;">
+          Cancel anytime. Ready to wire to Stripe Checkout or Apple/Google RevenueCat IAP.
+        </p>
+      </div>
+    </main>
+
+    <!-- BOTTOM TABS -->
+    <nav class="tabbar">
+      <button class="tab active" onclick="switchTab('Scan', this)"><span class="ic">📷</span><span>Scan</span></button>
+      <button class="tab" onclick="switchTab('Vault', this)"><span class="ic">💎</span><span>Vault</span></button>
+      <button class="tab" onclick="switchTab('Pro', this)"><span class="ic">⚡</span><span>Pro</span></button>
+    </nav>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div class="modal-bg" id="settingsModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="font-size:18px;font-weight:900;">Vision AI Key (Live Real Scans)</h3>
+        <button class="pill-btn" onclick="closeModal('settingsModal')">✕</button>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
+        Add a free <strong>Gemini API key</strong> (from <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--emerald);">aistudio.google.com/apikey</a>) or OpenAI key to scan real photos live — saved only in your browser or server <code>.env</code>.
+      </p>
+      <label class="sec-lbl">Gemini API Key (Recommended — Free Tier)</label>
+      <input id="geminiKeyIn" class="key-in" type="password" placeholder="AIzaSy..." />
+      <label class="sec-lbl" style="margin-top:12px;">OpenAI API Key (Optional)</label>
+      <input id="openaiKeyIn" class="key-in" type="password" placeholder="sk-..." />
+      <button class="btn btn-primary" style="width:100%;margin-top:16px;" onclick="saveKeys()">Save Keys</button>
+    </div>
+  </div>
+
+  <!-- PAYWALL MODAL -->
+  <div class="modal-bg" id="paywallModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-family:var(--mono);font-size:12px;color:var(--gold);font-weight:800;">★ UNLOCK UNLIMITED SCANS</span>
+        <button class="pill-btn" onclick="closeModal('paywallModal')">✕</button>
+      </div>
+      <h3 style="font-size:22px;font-weight:900;margin-bottom:6px;">You used your 3 free scans!</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Start your 3-day free trial of FlipSnap Pro for unlimited thrift &amp; antique profit appraisals.</p>
+      <div class="plan-card selected">
+        <div>
+          <div style="font-weight:800;">Annual Pro <span class="save-tag">SAVE 89%</span></div>
+          <div style="font-size:12px;color:var(--muted);">3 days free, then $39.99/yr</div>
+        </div>
+        <div style="font-weight:900;color:var(--emerald);">$3.33/mo</div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="unlockProDemo()">Continue Free Trial</button>
+    </div>
+  </div>
+
+  <script>
+    const DEMOS = {
+      polaroid: {
+        item_name: "Polaroid SX-70 Land Camera (Original Chrome & Tan Leather)",
+        maker_brand: "Polaroid Corp (USA)", era: "1972–1977", category: "Vintage Electronics",
+        condition_notes: "Folding SLR body intact; leather panels show light vintage patina.",
+        resale_low_usd: 145, resale_high_usd: 265, avg_sold_usd: 205, suggested_max_buy_usd: 55,
+        flip_score: 93, verdict: "INSTANT BUY", demand_speed: "Fast (1-7 days)",
+        ebay_search_query: "Polaroid SX-70 Land Camera original chrome tan leather",
+        authenticity_checks: [
+          "Open the folding bellows and check for pinholes or torn rubber.",
+          "Look through the viewfinder to verify the mirror isn't fogged or cracked.",
+          "Sonar AutoFocus or Alpha 1 models sell for an extra +$60–$100."
+        ],
+        listing_title: "Vintage 1970s Polaroid SX-70 Land Camera Chrome Tan Leather Folding SLR",
+        why_it_sells: "Cult-favorite folding instant SLR sought after by film photographers and collectors; even untested clean bodies sell fast for $120+.",
+        provider: "Demo Sample • Add Gemini Key for Real Photos",
+        default_cost: 15,
+      },
+      pyrex: {
+        item_name: "1957 Pyrex Amish Butterprint 443 Turquoise Cinderella Bowl",
+        maker_brand: "Pyrex / Corning Glass Works", era: "1957–1968", category: "Kitchenware",
+        condition_notes: "Crisp turquoise farm print with glossy milk-glass interior.",
+        resale_low_usd: 85, resale_high_usd: 155, avg_sold_usd: 118, suggested_max_buy_usd: 30,
+        flip_score: 88, verdict: "INSTANT BUY", demand_speed: "Fast (1-7 days)",
+        ebay_search_query: "Pyrex Amish Butterprint 443 turquoise cinderella bowl",
+        authenticity_checks: [
+          "Check bottom emboss for '443 2 1/2 QT PYREX MADE IN USA'.",
+          "Hold up to store lights — dishwasher-faded dull paint cuts value by 60%.",
+          "Run finger around spout rims for hidden flea-bite chips."
+        ],
+        listing_title: "Vintage Pyrex Amish Butterprint 443 2.5 Qt Turquoise Cinderella Mixing Bowl",
+        why_it_sells: "Butterprint is one of the most liquid mid-century Pyrex patterns; glossy survivor bowls routinely clear $100+ in days.",
+        provider: "Demo Sample • Add Gemini Key for Real Photos",
+        default_cost: 8,
+      },
+      seiko: {
+        item_name: "Seiko 5 Automatic 21-Jewel Day-Date (7S26 Caliber)",
+        maker_brand: "Seiko Watch Corp (Japan)", era: "1990s–2000s", category: "Watches & Jewelry",
+        condition_notes: "Stainless case with exhibition back; sunburst dial clean.",
+        resale_low_usd: 110, resale_high_usd: 185, avg_sold_usd: 145, suggested_max_buy_usd: 40,
+        flip_score: 84, verdict: "INSTANT BUY", demand_speed: "Fast (1-7 days)",
+        ebay_search_query: "Seiko 5 automatic 7S26 vintage stainless watch",
+        authenticity_checks: [
+          "Gently shake the watch for 10 seconds to confirm the automatic rotor sweeps smoothly.",
+          "Check caseback serial & '7S26' stamp; avoid Mumbai 'Feiko' repainted neon dials.",
+          "Verify quickset day/date turns cleanly at crown position 1."
+        ],
+        listing_title: "Vintage Seiko 5 Automatic 21 Jewels 7S26 Stainless Steel Day Date Watch",
+        why_it_sells: "Discontinued mechanical Seiko 5 references have surged in collector value with huge global buyer demand.",
+        provider: "Demo Sample • Add Gemini Key for Real Photos",
+        default_cost: 18,
+      },
+      lecreuset: {
+        item_name: "Le Creuset Flame #26 Enamel Cast Iron Dutch Oven (5.5 Qt)",
+        maker_brand: "Le Creuset (France)", era: "1980s–2000s", category: "Kitchenware",
+        condition_notes: "Iconic volcanic orange gradient enamel; heavy cast lid present.",
+        resale_low_usd: 140, resale_high_usd: 230, avg_sold_usd: 182, suggested_max_buy_usd: 45,
+        flip_score: 91, verdict: "INSTANT BUY", demand_speed: "Fast (1-7 days)",
+        ebay_search_query: "Le Creuset Flame 26 Dutch Oven France cast iron",
+        authenticity_checks: [
+          "Inspect the bottom interior enamel closely — crazing or chipped cooking surface kills resale value.",
+          "Confirm 'LE CREUSET FRANCE' and size number stamped underneath.",
+          "Phenolic black knob vs stainless knob is an easy $20 upgrade before listing."
+        ],
+        listing_title: "Le Creuset #26 Flame Orange 5.5 Qt Enameled Cast Iron Dutch Oven France",
+        why_it_sells: "Retails over $420 new; clean French-made Dutch ovens are one of the highest-margin thrift flips in North America.",
+        provider: "Demo Sample • Add Gemini Key for Real Photos",
+        default_cost: 22,
+      },
+    };
+
+    const APPRAISAL_PROMPT = `You are an elite vintage appraiser and eBay power reseller. Analyze the item photo and return ONLY valid JSON:
+{"item_name":"","maker_brand":"","era":"","category":"","condition_notes":"","resale_low_usd":40,"resale_high_usd":100,"avg_sold_usd":70,"suggested_max_buy_usd":20,"flip_score":80,"verdict":"INSTANT BUY|SOLID FLIP|PASS","demand_speed":"Fast (1-7 days)","ebay_search_query":"","authenticity_checks":["","",""],"listing_title":"","why_it_sells":""}`;
+
+    let currentAppraisal = null;
+    let camStream = null;
+    let hasServerKey = false;
+
+    function getVault() { try { return JSON.parse(localStorage.getItem("flipsnap_vault") || "[]"); } catch { return []; } }
+    function setVault(v) { localStorage.setItem("flipsnap_vault", JSON.stringify(v)); renderVault(); }
+    function isPro() { return localStorage.getItem("flipsnap_pro") === "1"; }
+    function scansUsed() { return Number(localStorage.getItem("flipsnap_scans") || "0"); }
+
+    function updateScansBadge() {
+      const el = document.getElementById("scansLeftBadge");
+      if (isPro()) { el.textContent = "★ PRO UNLIMITED"; el.style.color = "var(--gold)"; return; }
+      const left = Math.max(0, 3 - scansUsed());
+      el.textContent = `${left} FREE SCAN${left === 1 ? "" : "S"} LEFT`;
+      el.style.color = left > 0 ? "var(--emerald)" : "var(--coral)";
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.getElementById("view" + name).classList.add("active");
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      if (name === "Vault") renderVault();
+    }
+
+    function selectPlan(card) {
+      document.querySelectorAll(".plan-card").forEach(c => c.classList.remove("selected"));
+      card.classList.add("selected");
+    }
+
+    function unlockProDemo() {
+      localStorage.setItem("flipsnap_pro", "1");
+      closeModal("paywallModal");
+      updateScansBadge();
+      alert("FlipSnap Pro unlocked for this session! (Ready to connect Stripe / RevenueCat IAP for production.)");
+    }
+
+    function saveKeys() {
+      localStorage.setItem("flipsnap_gemini_key", document.getElementById("geminiKeyIn").value.trim());
+      localStorage.setItem("flipsnap_openai_key", document.getElementById("openaiKeyIn").value.trim());
+      closeModal("settingsModal");
+    }
+
+    function recalcProfit() {
+      if (!currentAppraisal) return;
+      const buy = Math.max(0, Number(document.getElementById("buyCostInput").value || 0));
+      const sell = Number(currentAppraisal.avg_sold_usd || 0);
+      const fees = sell * 0.1325 + 10;
+      const net = Math.round(sell - fees - buy);
+      const roi = buy > 0 ? Math.round((net / buy) * 100) : (net > 0 ? 999 : 0);
+      const pEl = document.getElementById("calcProfit");
+      pEl.textContent = (net >= 0 ? "+$" : "-$") + Math.abs(net);
+      pEl.style.color = net >= 20 ? "var(--emerald)" : (net >= 0 ? "var(--gold)" : "var(--coral)");
+      document.getElementById("calcRoi").textContent = `${roi.toLocaleString()}% NET ROI`;
+    }
+
+    function displayAppraisal(a) {
+      currentAppraisal = a;
+      const card = document.getElementById("resultCard");
+      card.classList.add("show");
+
+      const vb = document.getElementById("resVerdict");
+      if (a.verdict === "INSTANT BUY") { vb.textContent = "🔥 INSTANT BUY"; vb.className = "verdict-badge v-buy"; }
+      else if (a.verdict === "SOLID FLIP") { vb.textContent = "✅ SOLID FLIP"; vb.className = "verdict-badge v-solid"; }
+      else { vb.textContent = "⚠️ PASS"; vb.className = "verdict-badge v-pass"; }
+
+      document.getElementById("resProvider").textContent = String(a.provider || "VISION AI").toUpperCase();
+      document.getElementById("resScore").textContent = a.flip_score;
+      document.getElementById("resScoreRing").style.setProperty("--p", a.flip_score);
+      document.getElementById("resTitle").textContent = a.item_name;
+      document.getElementById("resMeta").textContent = `${a.maker_brand} • ${a.era} • ${a.category}`;
+      document.getElementById("resRange").textContent = `$${a.resale_low_usd} – $${a.resale_high_usd}`;
+      document.getElementById("resAvg").textContent = `Avg Sold: $${a.avg_sold_usd} • ${a.demand_speed}`;
+      document.getElementById("resMaxBuy").textContent = `$${a.suggested_max_buy_usd}`;
+      document.getElementById("resWhy").textContent = a.why_it_sells;
+
+      const ul = document.getElementById("resChecks");
+      ul.innerHTML = "";
+      (a.authenticity_checks || []).forEach(c => {
+        const li = document.createElement("li");
+        li.textContent = c;
+        ul.appendChild(li);
+      });
+
+      const q = encodeURIComponent(a.ebay_search_query || a.item_name);
+      document.getElementById("ebayLink").href = `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`;
+      document.getElementById("buyCostInput").value = a.default_cost || Math.max(4, Math.round(a.suggested_max_buy_usd * 0.45));
+      recalcProfit();
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function runDemo(key) {
+      const box = document.getElementById("scannerBox");
+      box.classList.add("scanning");
+      document.getElementById("scanStatus").textContent = "RUNNING AI APPRAISAL & EBAY COMPS...";
+      setTimeout(() => {
+        box.classList.remove("scanning");
+        displayAppraisal(DEMOS[key]);
+      }, 650);
+    }
+
+    async function callDirectGemini(dataUrl, gKey) {
+      const m = dataUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
+      const mime = m ? m[1] : "image/jpeg";
+      const b64 = m ? m[2] : dataUrl;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(gKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: APPRAISAL_PROMPT }, { inline_data: { mime_type: mime, data: b64 } }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error((json.error && json.error.message) || "Gemini request failed");
+      const txt = json.candidates[0].content.parts[0].text;
+      const parsed = JSON.parse(txt.replace(/^```json\s*|\s*```$/g, ""));
+      parsed.provider = "gemini-2.5-flash (live)";
+      return parsed;
+    }
+
+    async function appraisePhoto(dataUrl) {
+      if (!isPro() && scansUsed() >= 3) { openModal("paywallModal"); return; }
+
+      const box = document.getElementById("scannerBox");
+      document.getElementById("emptyPrompt").style.display = "none";
+      const img = document.getElementById("previewImg");
+      img.src = dataUrl; img.style.display = "block";
+      box.classList.add("scanning");
+      document.getElementById("scanStatus").textContent = "IDENTIFYING MAKER, ERA & REAL SOLD COMPS...";
+
+      const gKey = localStorage.getItem("flipsnap_gemini_key") || "";
+      const oKey = localStorage.getItem("flipsnap_openai_key") || "";
+
+      try {
+        let appraisal = null;
+        if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+          const r = await fetch("/api/scan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image: dataUrl, gemini_key: gKey, openai_key: oKey }),
+          });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || "Scan failed");
+          appraisal = d.appraisal;
+        } else if (gKey) {
+          appraisal = await callDirectGemini(dataUrl, gKey);
+        } else {
+          throw new Error("Add your free Gemini API key in ⚙ API Key to scan real photos live!");
+        }
+
+        localStorage.setItem("flipsnap_scans", String(scansUsed() + 1));
+        updateScansBadge();
+        displayAppraisal(appraisal);
+      } catch (err) {
+        alert(err.message);
+        if (err.message.includes("key") || err.message.includes("API")) openModal("settingsModal");
+      } finally {
+        box.classList.remove("scanning");
+      }
+    }
+
+    function compressFileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1024;
+            let w = img.width, h = img.height;
+            if (Math.max(w, h) > maxDim) {
+              const s = maxDim / Math.max(w, h);
+              w = Math.round(w * s); h = Math.round(h * s);
+            }
+            const c = document.createElement("canvas");
+            c.width = w; c.height = h;
+            c.getContext("2d").drawImage(img, 0, 0, w, h);
+            resolve(c.toDataURL("image/jpeg", 0.84));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function startCamera() {
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        const v = document.getElementById("camVideo");
+        v.srcObject = camStream;
+        v.style.display = "block";
+        document.getElementById("previewImg").style.display = "none";
+        document.getElementById("emptyPrompt").style.display = "none";
+        document.getElementById("defaultActions").style.display = "none";
+        document.getElementById("camActions").style.display = "grid";
+      } catch (err) {
+        document.getElementById("fileInput").click();
+      }
+    }
+
+    function stopCamera() {
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      document.getElementById("camVideo").style.display = "none";
+      document.getElementById("defaultActions").style.display = "grid";
+      document.getElementById("camActions").style.display = "none";
+    }
+
+    function captureCameraFrame() {
+      const v = document.getElementById("camVideo");
+      const c = document.createElement("canvas");
+      c.width = Math.min(1024, v.videoWidth || 720);
+      c.height = Math.round(c.width * ((v.videoHeight || 960) / (v.videoWidth || 720)));
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL("image/jpeg", 0.85);
+      stopCamera();
+      appraisePhoto(dataUrl);
+    }
+
+    function renderVault() {
+      const items = getVault();
+      const total = items.reduce((acc, it) => acc + Math.max(0, Number(it.est_profit || 0)), 0);
+      document.getElementById("vaultTotalProfit").textContent = "+$" + total.toLocaleString();
+      document.getElementById("vaultSub").textContent = `${items.length} saved thrift find${items.length === 1 ? "" : "s"} • Screenshot & share your flips`;
+      const list = document.getElementById("vaultList");
+      list.innerHTML = "";
+      if (!items.length) {
+        list.innerHTML = `<div style="text-align:center;color:var(--muted);padding:32px;font-size:13px;">No saved finds yet. Scan an item and tap "Save to Vault".</div>`;
+        return;
+      }
+      items.forEach((it, idx) => {
+        const div = document.createElement("div");
+        div.className = "vault-item";
+        div.innerHTML = `
+          <div>
+            <div style="font-weight:800;font-size:14px;">${it.item_name}</div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);">Bought $${it.buy_cost} → Est. $${it.avg_sold_usd}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-weight:900;color:var(--emerald);font-size:16px;">+$${it.est_profit}</div>
+            <button onclick="removeVault(${idx})" style="background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;">Remove</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    window.removeVault = idx => { const v = getVault(); v.splice(idx, 1); setVault(v); };
+
+    document.getElementById("camBtn").onclick = startCamera;
+    document.getElementById("stopCamBtn").onclick = stopCamera;
+    document.getElementById("shutterBtn").onclick = captureCameraFrame;
+    document.getElementById("uploadBtn").onclick = () => document.getElementById("fileInput").click();
+    document.getElementById("fileInput").onchange = async e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const dataUrl = await compressFileToDataUrl(f);
+      appraisePhoto(dataUrl);
+      e.target.value = "";
+    };
+    document.getElementById("buyCostInput").oninput = recalcProfit;
+    document.getElementById("settingsBtn").onclick = () => {
+      document.getElementById("geminiKeyIn").value = localStorage.getItem("flipsnap_gemini_key") || "";
+      document.getElementById("openaiKeyIn").value = localStorage.getItem("flipsnap_openai_key") || "";
+      openModal("settingsModal");
+    };
+    document.getElementById("proBtn").onclick = () => openModal("paywallModal");
+    document.getElementById("saveVaultBtn").onclick = () => {
+      if (!currentAppraisal) return;
+      const buy = Number(document.getElementById("buyCostInput").value || 0);
+      const net = Math.max(0, Math.round(currentAppraisal.avg_sold_usd - currentAppraisal.avg_sold_usd * 0.1325 - 10 - buy));
+      const v = getVault();
+      v.unshift({ ...currentAppraisal, buy_cost: buy, est_profit: net, saved_at: Date.now() });
+      setVault(v.slice(0, 50));
+      document.getElementById("saveVaultBtn").textContent = "✓ Saved!";
+      setTimeout(() => { document.getElementById("saveVaultBtn").textContent = "💎 Save to Vault"; }, 1200);
+    };
+    document.getElementById("copyTitleBtn").onclick = () => {
+      if (!currentAppraisal) return;
+      navigator.clipboard.writeText(currentAppraisal.listing_title || currentAppraisal.item_name);
+      document.getElementById("copyTitleBtn").textContent = "✓ Copied Listing Title!";
+      setTimeout(() => { document.getElementById("copyTitleBtn").textContent = "📋 Copy Optimized eBay Listing Title"; }, 1400);
+    };
+
+    updateScansBadge();
+    renderVault();
+    // Show first demo instantly so page feels alive on load
+    displayAppraisal(DEMOS.polaroid);
+  </script>
+</body>
+</html>
